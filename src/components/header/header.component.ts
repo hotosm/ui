@@ -6,10 +6,11 @@ Promise.allSettled([
   import("@awesome.me/webawesome/dist/components/drawer/drawer.js"),
   import("@awesome.me/webawesome/dist/components/dropdown/dropdown.js"),
   import("@awesome.me/webawesome/dist/components/dropdown-item/dropdown-item.js"),
+  import("@awesome.me/webawesome/dist/components/popup/popup.js"),
 ]);
 
 import { LitElement, html, nothing } from "lit";
-import { property } from "lit/decorators.js";
+import { property, state } from "lit/decorators.js";
 import type { CSSResultGroup, PropertyValues } from "lit";
 
 import { headerVariants, type sizes, styles } from "./header.styles.js";
@@ -23,7 +24,14 @@ interface MenuItem {
   clickEvent?: () => void;
   /** Optional href used to auto-detect the active tab from the current URL */
   href?: string;
+  /** Optional submenu, one level deep. Opens over a tab and is listed in the drawer. */
+  items?: SubmenuItem[];
 }
+
+type SubmenuItem = Omit<MenuItem, "items">;
+
+/** Long enough to move the mouse from a tab into its submenu. */
+const SUBMENU_CLOSE_DELAY_MS = 150;
 
 export class Header extends LitElement {
   static styles: CSSResultGroup = [styles];
@@ -83,6 +91,18 @@ export class Header extends LitElement {
   @property({ type: Number })
   accessor activeTabIndex: number = 0;
 
+  /** Index of the tab whose submenu is open, or -1. */
+  @state()
+  private accessor _openSubmenu: number = -1;
+
+  private _submenuCloseTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Focus the submenu once it shows; hidden items cannot take focus. */
+  private _focusSubmenu = false;
+
+  /** Click events do not say what pointer caused them in every browser. */
+  private _lastPointerType = "";
+
   /** Bound handler references for cleanup in disconnectedCallback */
   private _boundLocationSync: (() => void) | null = null;
   private _desktopQuery: MediaQueryList | null = null;
@@ -102,9 +122,12 @@ export class Header extends LitElement {
       this._desktopQuery = window.matchMedia("(min-width: 769px)");
       this._boundDesktopChange = (e: MediaQueryListEvent) => {
         if (e.matches) this._closeDrawer();
+        else this._closeSubmenu();
       };
       this._desktopQuery.addEventListener("change", this._boundDesktopChange);
     }
+
+    document.addEventListener("pointerdown", this._handleDocumentPointerDown);
   }
 
   disconnectedCallback() {
@@ -120,6 +143,8 @@ export class Header extends LitElement {
       this._desktopQuery = null;
       this._boundDesktopChange = null;
     }
+    document.removeEventListener("pointerdown", this._handleDocumentPointerDown);
+    this._closeSubmenu();
   }
 
   protected firstUpdated(_changed: PropertyValues) {
@@ -153,6 +178,7 @@ export class Header extends LitElement {
     super.updated(changedProps);
 
     if (changedProps.has("tabs")) {
+      this._closeSubmenu();
       this.syncActiveTab();
     }
   }
@@ -178,7 +204,10 @@ export class Header extends LitElement {
     }
   }
 
-  /** Match same-origin href tabs to the URL; tabs without href remain host-controlled. */
+  /**
+   * Match same-origin href tabs to the URL, through their submenu items too; tabs without
+   * href remain host-controlled.
+   */
   syncActiveTab() {
     if (typeof window === "undefined" || !this.tabs?.length) return;
 
@@ -188,10 +217,14 @@ export class Header extends LitElement {
     let bestScore = -1;
     let urlDriven = false;
 
-    this.tabs.forEach((tab, index) => {
-      if (!tab?.href) return;
+    const hrefs = this.tabs.flatMap((tab, index) =>
+      [tab, ...(tab?.items ?? [])].map((entry) => ({ href: entry?.href, index })),
+    );
+
+    hrefs.forEach(({ href, index }) => {
+      if (!href) return;
       try {
-        const url = new URL(tab.href, window.location.origin);
+        const url = new URL(href, window.location.origin);
         if (url.origin !== window.location.origin) return;
         const path = Header._normalisePath(url.pathname);
         urlDriven = true;
@@ -363,7 +396,15 @@ export class Header extends LitElement {
                             slot="nav"
                             ?active=${isActive}
                             data-index="${index}"
-                            @click=${(e: MouseEvent) => this._tabClick(e, item.clickEvent, index)}
+                            aria-haspopup=${item.items?.length ? "true" : nothing}
+                            aria-expanded=${
+                              item.items?.length ? String(this._openSubmenu === index) : nothing
+                            }
+                            @pointerenter=${(e: PointerEvent) => this._handleTabEnter(e, index)}
+                            @pointerleave=${this._handleSubmenuLeave}
+                            @pointerdown=${this._rememberPointer}
+                            @keydown=${(e: KeyboardEvent) => this._handleTabKeydown(e, index)}
+                            @click=${(e: MouseEvent) => this._handleTabClick(e, item, index)}
                           >
                             ${item.label}
                           </wa-tab>
@@ -373,6 +414,7 @@ export class Header extends LitElement {
                   </div>
 
                 </div>
+                ${this._renderSubmenu()}
               `
               : null
           }
@@ -408,6 +450,21 @@ export class Header extends LitElement {
                                     >
                                       ${item.label}
                                     </button>
+                                    ${
+                                      item.items?.length
+                                        ? html`
+                                          <ul class="drawer-subnav-list" aria-label=${item.label}>
+                                            ${item.items.map(
+                                              (child) => html`
+                                                <li>
+                                                  ${this._renderItem(child, "drawer-subnav-item")}
+                                                </li>
+                                              `,
+                                            )}
+                                          </ul>
+                                        `
+                                        : null
+                                    }
                                   </li>
                                 `;
                               })}
@@ -456,6 +513,177 @@ export class Header extends LitElement {
       </header>
       </div>
     `;
+  }
+
+  /** The open submenu sits outside the nav's scroll area, which would clip it. */
+  private _renderSubmenu() {
+    const tab = this.tabs[this._openSubmenu];
+    const anchor = this._tabElement(this._openSubmenu);
+    if (!tab?.items?.length || !anchor) return null;
+
+    return html`
+      <wa-popup
+        active
+        flip
+        shift
+        placement="bottom-start"
+        .anchor=${anchor}
+        @wa-reposition=${this._handleSubmenuShown}
+      >
+        <ul
+          class="header--submenu"
+          aria-label=${tab.label}
+          @pointerenter=${this._cancelSubmenuClose}
+          @pointerleave=${this._handleSubmenuLeave}
+          @mousedown=${this._keepFocus}
+          @keydown=${this._handleSubmenuKeydown}
+          @focusout=${this._handleSubmenuFocusOut}
+        >
+          ${tab.items.map(
+            (item) => html`
+              <li>${this._renderItem(item, "header--submenu-item")}</li>
+            `,
+          )}
+        </ul>
+      </wa-popup>
+    `;
+  }
+
+  private _renderItem(item: SubmenuItem, className: string) {
+    const onClick = (e: MouseEvent) => this._handleItemClick(e, item);
+    return item.href
+      ? html`
+        <a class=${className} href=${item.href} @click=${onClick}>${item.label}</a>
+      `
+      : html`
+        <button type="button" class=${className} @click=${onClick}>${item.label}</button>
+      `;
+  }
+
+  private _tabElement(index: number): HTMLElement | null {
+    return this.renderRoot?.querySelector<HTMLElement>(`wa-tab[data-index="${index}"]`) ?? null;
+  }
+
+  private _openSubmenuAt(index: number) {
+    this._cancelSubmenuClose();
+    this._openSubmenu = index;
+  }
+
+  private _closeSubmenu() {
+    this._cancelSubmenuClose();
+    this._focusSubmenu = false;
+    this._openSubmenu = -1;
+  }
+
+  private _cancelSubmenuClose() {
+    clearTimeout(this._submenuCloseTimer);
+  }
+
+  private _handleTabEnter(e: PointerEvent, index: number) {
+    // Touch also enters, right before its click; that one opens the submenu itself.
+    if (e.pointerType !== "mouse") return;
+    if (this.tabs[index]?.items?.length) this._openSubmenuAt(index);
+  }
+
+  private _handleSubmenuLeave(e: PointerEvent) {
+    if (e.pointerType !== "mouse") return;
+    this._cancelSubmenuClose();
+    this._submenuCloseTimer = setTimeout(() => this._closeSubmenu(), SUBMENU_CLOSE_DELAY_MS);
+  }
+
+  private _rememberPointer(e: PointerEvent) {
+    this._lastPointerType = e.pointerType;
+  }
+
+  private _handleTabClick(e: MouseEvent, item: MenuItem, index: number) {
+    // Touch has no hover, so the first tap shows the submenu and the second follows the tab.
+    if (item.items?.length && this._lastPointerType === "touch" && this._openSubmenu !== index) {
+      e.preventDefault();
+      e.stopPropagation();
+      this._openSubmenuAt(index);
+      return;
+    }
+    this._closeSubmenu();
+    this._tabClick(e, item.clickEvent, index);
+  }
+
+  private _handleTabKeydown(e: KeyboardEvent, index: number) {
+    if (e.key === "Escape") {
+      this._closeSubmenu();
+      return;
+    }
+    if (e.key !== "ArrowDown" || !this.tabs[index]?.items?.length) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    if (this._openSubmenu === index) {
+      this._submenuItems()[0]?.focus();
+    } else {
+      this._focusSubmenu = true;
+      this._openSubmenuAt(index);
+    }
+  }
+
+  private _handleSubmenuShown() {
+    if (!this._focusSubmenu) return;
+    this._focusSubmenu = false;
+    this._submenuItems()[0]?.focus();
+  }
+
+  private _submenuItems(): HTMLElement[] {
+    return Array.from(this.renderRoot.querySelectorAll<HTMLElement>(".header--submenu-item"));
+  }
+
+  private _handleSubmenuKeydown(e: KeyboardEvent) {
+    const items = this._submenuItems();
+    const current = items.indexOf(e.target as HTMLElement);
+
+    if (e.key === "Escape") {
+      this._tabElement(this._openSubmenu)?.focus();
+      this._closeSubmenu();
+    } else if (e.key === "ArrowDown") {
+      items[(current + 1) % items.length]?.focus();
+    } else if (e.key === "ArrowUp") {
+      items[(current - 1 + items.length) % items.length]?.focus();
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  private _keepFocus(e: MouseEvent) {
+    // Safari does not focus a pressed button; losing focus would close the submenu first.
+    e.preventDefault();
+  }
+
+  private _handleSubmenuFocusOut(e: FocusEvent) {
+    const submenu = e.currentTarget as HTMLElement;
+    if (!submenu.contains(e.relatedTarget as Node | null)) this._closeSubmenu();
+  }
+
+  private _handleDocumentPointerDown = (e: PointerEvent) => {
+    if (this._openSubmenu < 0) return;
+    const inside = e
+      .composedPath()
+      .some((el) => el instanceof Element && el.matches(".header--submenu, .header--tab"));
+    if (!inside) this._closeSubmenu();
+  };
+
+  private async _handleItemClick(e: MouseEvent, item: SubmenuItem) {
+    // Leave "open in a new tab" and the like to the browser.
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+
+    this._closeSubmenu();
+    this._closeDrawer();
+    if (!item.clickEvent) return;
+
+    e.preventDefault();
+    try {
+      await item.clickEvent();
+    } catch (error) {
+      console.error("Error during navigation:", error);
+    }
   }
 
   private async _tabClick(e: MouseEvent, clickAction: (() => void) | undefined, index: number) {

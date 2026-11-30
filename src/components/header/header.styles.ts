@@ -230,6 +230,36 @@ export const styles = css`
     border-bottom-color: var(--hot-color-neutral-900);
   }
 
+  .header--submenu {
+    list-style: none;
+    margin: 0;
+    padding: var(--hot-spacing-x-small) 0;
+    min-width: 10rem;
+    background: var(--wa-color-surface-raised, #ffffff);
+    border: 1px solid var(--hot-color-neutral-100);
+    border-radius: var(--hot-border-radius-medium);
+    box-shadow: var(--wa-shadow-m);
+  }
+
+  .header--submenu-item {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--hot-spacing-x-small) var(--hot-spacing-medium);
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    color: var(--hot-color-neutral-950);
+    cursor: pointer;
+  }
+
+  .header--submenu-item:hover,
+  .header--submenu-item:focus-visible {
+    background: var(--hot-color-neutral-50);
+  }
+
   /* ================================================================
    * Right section (login button, drawer toggle)
    * ================================================================ */
@@ -562,6 +592,30 @@ export const styles = css`
     font-weight: var(--hot-font-weight-bold);
     box-shadow: inset 3px 0 0 0 var(--hot-color-neutral-800);
     padding-left: var(--hot-spacing-x-small);
+  }
+
+  .drawer-subnav-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 var(--hot-spacing-medium);
+  }
+
+  .drawer-subnav-item {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    padding: var(--hot-spacing-x-small) 0;
+    background: none;
+    border: none;
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    color: var(--hot-color-neutral-950);
+    cursor: pointer;
+  }
+
+  .drawer-subnav-item:hover {
+    color: var(--hot-color-primary-600);
   }
 
   .drawer-separator {
