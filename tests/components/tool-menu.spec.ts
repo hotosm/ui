@@ -139,11 +139,7 @@ describe("<hot-tool-menu>", () => {
       icon: expect.any(String),
     });
 
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://ai.hotosm.org/",
-      "_blank",
-      "noopener,noreferrer",
-    );
+    expect(openSpy).toHaveBeenCalledWith("https://ai.hotosm.org/", "_blank", "noopener,noreferrer");
   });
 
   it("ignores selections that do not match a known tool", async () => {
