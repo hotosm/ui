@@ -135,12 +135,12 @@ describe("<hot-tool-menu>", () => {
     expect(tool).toEqual({
       id: "fair",
       title: "fAIr",
-      href: "https://fair.hotosm.org/",
+      href: "https://ai.hotosm.org/",
       icon: expect.any(String),
     });
 
     expect(openSpy).toHaveBeenCalledWith(
-      "https://fair.hotosm.org/",
+      "https://ai.hotosm.org/",
       "_blank",
       "noopener,noreferrer",
     );
