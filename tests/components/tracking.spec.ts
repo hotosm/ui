@@ -93,6 +93,19 @@ describe("<hot-tracking>", () => {
     }
   });
 
+  it("does not track when the opt-out cookie is set", async () => {
+    document.cookie = "hot_tracking_opt_out=1; path=/";
+    try {
+      const el = mount(createElement());
+      await el.updateComplete;
+
+      expect(window._paq).toEqual([]);
+      expect(trackerScripts()).toHaveLength(0);
+    } finally {
+      document.cookie = "hot_tracking_opt_out=; path=/; max-age=0";
+    }
+  });
+
   it("configures the tracker with site id and Matomo URL", async () => {
     const el = mount(createElement({ "site-id": "99" }));
     await el.updateComplete;

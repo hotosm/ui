@@ -1,6 +1,9 @@
 import { LitElement, css } from "lit";
 import { property } from "lit/decorators.js";
 
+/** Set on .hotosm.org by the login app when a user opts out. */
+const OPT_OUT_COOKIE = "hot_tracking_opt_out";
+
 declare global {
   interface Window {
     _paq: any[];
@@ -32,11 +35,11 @@ export class MatomoTracking extends LitElement {
     }
   `;
 
-  /** Global Privacy Control counts as an objection to tracking. */
+  /** Global Privacy Control and the shared opt-out cookie both count as an objection. */
   private hasOptedOut(): boolean {
-    return (
-      (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true
-    );
+    const gpc = (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl;
+    const optOutCookie = document.cookie.split("; ").includes(`${OPT_OUT_COOKIE}=1`);
+    return gpc === true || optOutCookie;
   }
 
   connectedCallback() {
