@@ -36,7 +36,7 @@ const TOOLS_DATA: Tool[] = [
   {
     id: "oam",
     title: "OpenAerialMap",
-    href: "https://openaerialmap.org/",
+    href: "https://imagery.hotosm.org/",
     icon: oamIcon,
   },
   {
@@ -48,7 +48,7 @@ const TOOLS_DATA: Tool[] = [
   {
     id: "fair",
     title: "fAIr",
-    href: "https://fair.hotosm.org/",
+    href: "https://ai.hotosm.org/",
     icon: fairIcon,
   },
   {

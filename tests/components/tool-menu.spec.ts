@@ -135,15 +135,11 @@ describe("<hot-tool-menu>", () => {
     expect(tool).toEqual({
       id: "fair",
       title: "fAIr",
-      href: "https://fair.hotosm.org/",
+      href: "https://ai.hotosm.org/",
       icon: expect.any(String),
     });
 
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://fair.hotosm.org/",
-      "_blank",
-      "noopener,noreferrer",
-    );
+    expect(openSpy).toHaveBeenCalledWith("https://ai.hotosm.org/", "_blank", "noopener,noreferrer");
   });
 
   it("ignores selections that do not match a known tool", async () => {
