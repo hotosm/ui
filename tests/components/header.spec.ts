@@ -928,4 +928,410 @@ describe("<hot-header>", () => {
       await page.viewport(414, 896);
     }
   });
+
+  // ── Submenus ──
+
+  const withSubmenu = (): Header["tabs"] => [
+    { label: "Home", clickEvent: () => {} },
+    {
+      label: "Projects",
+      clickEvent: () => {},
+      items: [
+        { label: "Explore", href: "#explore" },
+        { label: "Create", clickEvent: () => {} },
+      ],
+    },
+  ];
+
+  const tabAt = (el: Header, index: number) =>
+    el.shadowRoot!.querySelectorAll("wa-tab")[index] as HTMLElement;
+
+  const submenu = (el: Header) => el.shadowRoot!.querySelector(".header--submenu");
+
+  const submenuItems = (el: Header) =>
+    Array.from(el.shadowRoot!.querySelectorAll(".header--submenu-item")) as HTMLElement[];
+
+  const point = (el: Element, type: string, pointerType: string) =>
+    el.dispatchEvent(new PointerEvent(type, { pointerType, bubbles: true, composed: true }));
+
+  const press = (el: Element, key: string) =>
+    el.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }),
+    );
+
+  /** Submenus open from the nav tabs, which only the desktop layout shows. */
+  async function onDesktop(run: (el: Header) => Promise<void>, tabs = withSubmenu()) {
+    await page.viewport(1280, 800);
+    try {
+      await run(await mountWithTabs(tabs));
+    } finally {
+      await page.viewport(414, 896);
+    }
+  }
+
+  it("shows a tab's submenu while the mouse is over it", async () => {
+    await onDesktop(async (el) => {
+      expect(submenu(el)).toBeNull();
+
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+
+      expect(submenuItems(el).map((item) => item.textContent?.trim())).toEqual([
+        "Explore",
+        "Create",
+      ]);
+    });
+  });
+
+  it("does not clip the submenu to the scrollable nav", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+
+      const item = submenuItems(el)[1];
+      const box = item.getBoundingClientRect();
+      const hit = el.shadowRoot!.elementFromPoint(
+        box.left + box.width / 2,
+        box.top + box.height / 2,
+      );
+
+      expect(box.top).toBeGreaterThanOrEqual(tabAt(el, 1).getBoundingClientRect().bottom);
+      expect(hit).toBe(item);
+    });
+  });
+
+  it("closes the submenu once the mouse leaves the tab", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      expect(submenu(el)).not.toBeNull();
+
+      point(tabAt(el, 1), "pointerleave", "mouse");
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+    });
+  });
+
+  it("keeps the submenu open when the mouse moves from the tab into it", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      point(tabAt(el, 1), "pointerleave", "mouse");
+      point(submenu(el)!, "pointerenter", "mouse");
+      await settle();
+
+      expect(submenu(el)).not.toBeNull();
+    });
+  });
+
+  it("opens no submenu for a tab without items", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 0), "pointerenter", "mouse");
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+      expect(tabAt(el, 0).hasAttribute("aria-haspopup")).toBe(false);
+    });
+  });
+
+  it("still runs a tab's own clickEvent when it has a submenu", async () => {
+    const tabs = withSubmenu();
+    tabs[1].clickEvent = vi.fn();
+
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerdown", "mouse");
+      tabAt(el, 1).click();
+      await settle();
+
+      expect(tabs[1].clickEvent).toHaveBeenCalledTimes(1);
+    }, tabs);
+  });
+
+  it("opens the submenu on the first tap and follows the tab on the second", async () => {
+    const tabs = withSubmenu();
+    tabs[1].clickEvent = vi.fn();
+
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerdown", "touch");
+      tabAt(el, 1).click();
+      await settle();
+
+      expect(submenu(el)).not.toBeNull();
+      expect(tabs[1].clickEvent).not.toHaveBeenCalled();
+
+      point(tabAt(el, 1), "pointerdown", "touch");
+      tabAt(el, 1).click();
+      await settle();
+
+      expect(tabs[1].clickEvent).toHaveBeenCalledTimes(1);
+    }, tabs);
+  });
+
+  it("closes the submenu on a tap outside it", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerdown", "touch");
+      tabAt(el, 1).click();
+      await settle();
+      expect(submenu(el)).not.toBeNull();
+
+      point(document.body, "pointerdown", "touch");
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+    });
+  });
+
+  it("opens the submenu with ArrowDown and moves between its items", async () => {
+    await onDesktop(async (el) => {
+      tabAt(el, 1).focus();
+      press(tabAt(el, 1), "ArrowDown");
+      await settle();
+
+      const items = submenuItems(el);
+      expect(el.shadowRoot!.activeElement).toBe(items[0]);
+
+      press(items[0], "ArrowDown");
+      expect(el.shadowRoot!.activeElement).toBe(items[1]);
+
+      press(items[1], "ArrowUp");
+      expect(el.shadowRoot!.activeElement).toBe(items[0]);
+    });
+  });
+
+  it("closes the submenu with Escape and returns focus to its tab", async () => {
+    await onDesktop(async (el) => {
+      tabAt(el, 1).focus();
+      press(tabAt(el, 1), "ArrowDown");
+      await settle();
+      expect(el.shadowRoot!.activeElement).toBe(submenuItems(el)[0]);
+
+      press(submenuItems(el)[0], "Escape");
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+      expect(el.shadowRoot!.activeElement).toBe(tabAt(el, 1));
+    });
+  });
+
+  it("closes the submenu when focus leaves it", async () => {
+    await onDesktop(async (el) => {
+      const after = document.createElement("button");
+      document.body.appendChild(after);
+      tabAt(el, 1).focus();
+      press(tabAt(el, 1), "ArrowDown");
+      await settle();
+      expect(submenu(el)).not.toBeNull();
+
+      after.focus();
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+    });
+  });
+
+  it("closes the submenu when focus leaves the page", async () => {
+    await onDesktop(async (el) => {
+      tabAt(el, 1).focus();
+      press(tabAt(el, 1), "ArrowDown");
+      await settle();
+      expect(submenu(el)).not.toBeNull();
+
+      submenuItems(el)[0].blur();
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+    });
+  });
+
+  it("keeps focus where it is while a submenu item is pressed", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+
+      // Safari does not focus a pressed button, so focus would go nowhere and close it.
+      const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      submenuItems(el)[1].dispatchEvent(down);
+
+      expect(down.defaultPrevented).toBe(true);
+    });
+  });
+
+  it("closes the submenu on a tap on a tab that is not the header's", async () => {
+    await onDesktop(async (el) => {
+      const other = document.createElement("wa-tab");
+      document.body.appendChild(other);
+      point(tabAt(el, 1), "pointerdown", "touch");
+      tabAt(el, 1).click();
+      await settle();
+      expect(submenu(el)).not.toBeNull();
+
+      point(other, "pointerdown", "touch");
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+    });
+  });
+
+  it("tells assistive technology whether the submenu is open", async () => {
+    await onDesktop(async (el) => {
+      expect(tabAt(el, 1).getAttribute("aria-haspopup")).toBe("true");
+      expect(tabAt(el, 1).getAttribute("aria-expanded")).toBe("false");
+
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+
+      expect(tabAt(el, 1).getAttribute("aria-expanded")).toBe("true");
+    });
+  });
+
+  it("links submenu items that have an href", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+
+      expect(submenuItems(el)[0].getAttribute("href")).toBe("#explore");
+      expect(submenuItems(el)[1].localName).toBe("button");
+    });
+  });
+
+  it("runs a submenu item's clickEvent instead of its tab's, and closes", async () => {
+    const tabs = withSubmenu();
+    const own = vi.fn();
+    tabs[1].clickEvent = vi.fn();
+    tabs[1].items![0].clickEvent = own;
+
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      submenuItems(el)[0].click();
+      await settle();
+
+      expect(own).toHaveBeenCalledTimes(1);
+      expect(tabs[1].clickEvent).not.toHaveBeenCalled();
+      expect(location.hash).not.toBe("#explore");
+      expect(submenu(el)).toBeNull();
+    }, tabs);
+  });
+
+  /** Without a link to the current page, so no tab starts out highlighted from the URL. */
+  const withUnlinkedSubmenu = (): Header["tabs"] => {
+    const tabs = withSubmenu();
+    delete tabs[1].items![0].href;
+    return tabs;
+  };
+
+  it("marks the parent tab active when one of its submenu items is chosen", async () => {
+    const tabs = withUnlinkedSubmenu();
+    const changes: number[] = [];
+
+    await onDesktop(async (el) => {
+      expect(el.activeTabIndex).toBe(0);
+      el.addEventListener("tab-change", (e) =>
+        changes.push((e as CustomEvent).detail.selectedIndex),
+      );
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      submenuItems(el)[1].click();
+      await settle();
+
+      expect(el.activeTabIndex).toBe(1);
+      expect(activeTabIndexes(el)).toEqual([1]);
+      expect(changes).toEqual([1]);
+    }, tabs);
+  });
+
+  it("leaves a modified click on a submenu link to the browser", async () => {
+    const tabs = withSubmenu();
+    const own = vi.fn();
+    tabs[1].items![0].clickEvent = own;
+
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      // Cancelled here only after the header has seen it, so no new tab opens.
+      let handled = true;
+      const stop = (e: Event) => {
+        handled = e.defaultPrevented;
+        e.preventDefault();
+      };
+      document.addEventListener("click", stop, { once: true });
+      submenuItems(el)[0].dispatchEvent(
+        new MouseEvent("click", { ctrlKey: true, bubbles: true, composed: true, cancelable: true }),
+      );
+
+      expect(handled).toBe(false);
+      expect(own).not.toHaveBeenCalled();
+    }, tabs);
+  });
+
+  it("closes the submenu when the layout crosses into mobile", async () => {
+    await onDesktop(async (el) => {
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      expect(submenu(el)).not.toBeNull();
+
+      await page.viewport(414, 896);
+      await settle();
+
+      expect(submenu(el)).toBeNull();
+    });
+  });
+
+  it("lists submenu items, already open, under their tab in the drawer", async () => {
+    const el = await mountWithTabs(withSubmenu());
+
+    const drawerTabs = Array.from(el.shadowRoot!.querySelectorAll(".drawer-nav-item"));
+    const labels = drawerTabs.map((tab) =>
+      Array.from(tab.querySelectorAll(".drawer-subnav-item")).map((item) =>
+        item.textContent?.trim(),
+      ),
+    );
+    expect(labels).toEqual([[], ["Explore", "Create"]]);
+  });
+
+  it("runs a drawer submenu item's clickEvent and closes the drawer", async () => {
+    const tabs = withSubmenu();
+    const own = vi.fn();
+    tabs[1].items![1].clickEvent = own;
+    const el = await mountWithTabs(tabs);
+    const drawer = el.shadowRoot!.querySelector("#drawer-overview") as HTMLElement & {
+      open: boolean;
+    };
+    drawer.open = true;
+    await settle();
+
+    (el.shadowRoot!.querySelectorAll(".drawer-subnav-item")[1] as HTMLElement).click();
+    await settle();
+
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(drawer.open).toBe(false);
+  });
+
+  it("marks the parent tab active in the drawer when one of its submenu items is chosen", async () => {
+    const el = await mountWithTabs(withUnlinkedSubmenu());
+    expect(el.activeTabIndex).toBe(0);
+
+    (el.shadowRoot!.querySelectorAll(".drawer-subnav-item")[1] as HTMLElement).click();
+    await settle();
+
+    const active = el.shadowRoot!.querySelector(".drawer-nav-button--active");
+    expect(active?.textContent?.trim()).toBe("Projects");
+    expect(active?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("highlights the tab whose submenu links to the current URL", async () => {
+    const original = window.location.pathname + window.location.search;
+    try {
+      history.replaceState(null, "", "/explore");
+      const el = await mountWithTabs([
+        { label: "Home", href: "/" },
+        { label: "Projects", items: [{ label: "Explore", href: "/explore" }] },
+      ]);
+
+      expect(el.activeTabIndex).toBe(1);
+    } finally {
+      history.replaceState(null, "", original);
+    }
+  });
 });

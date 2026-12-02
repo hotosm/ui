@@ -265,6 +265,46 @@ export const WithNav: Story = {
   },
 };
 
+const submenuTabs = [
+  { label: "Home", clickEvent: () => {} },
+  { label: "About", clickEvent: () => {} },
+  {
+    label: "Projects",
+    clickEvent: () => {},
+    items: [
+      { label: "Explore", clickEvent: () => {} },
+      { label: "Create", clickEvent: () => {} },
+    ],
+  },
+];
+
+/**
+ * A tab with `items` opens a submenu on hover, on the first tap, or with
+ * ArrowDown. The mobile drawer lists the items under their tab.
+ */
+export const WithSubmenu: Story = {
+  args: {
+    title: "My App",
+    size: "s",
+    tabsCenterAlign: true,
+    selectedTab: 2,
+  },
+  render: (args) => {
+    return html`
+      <hot-header
+        title="${args.title}"
+        size="${args.size}"
+        ?tabs-center-align=${args.tabsCenterAlign}
+        .tabs=${submenuTabs}
+        selectedTab=${args.selectedTab}
+      ></hot-header>
+      <div style="padding: 20px;">
+        <h2>Header with a submenu</h2>
+      </div>
+    `;
+  },
+};
+
 /**
  * Mimics the Tasking Manager header at various sizes.
  * Resize the viewport to test responsive behaviour.

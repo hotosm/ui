@@ -93,6 +93,34 @@ hdr.activeTabIndex = activeIndex; // selectedTab follows automatically
 
 Clicking or using the keyboard also updates the active tab.
 
+### Submenus
+
+Give a tab `items` to open a submenu under it, one level deep:
+
+```js
+hdr.tabs = [
+  { label: "About", href: "/about", clickEvent: openAbout },
+  {
+    label: "Projects",
+    href: "/projects",
+    clickEvent: openProjects,
+    items: [
+      { label: "Explore", href: "/projects/explore" },
+      { label: "Create", href: "/projects/create" },
+    ],
+  },
+];
+```
+
+- Mouse: opens on hover; clicking the tab still runs its own `clickEvent`.
+- Touch: the first tap opens it and the second runs the tab's `clickEvent`.
+- Keyboard: ArrowDown opens it, ArrowUp / ArrowDown move, Escape closes it.
+- Mobile drawer: the items are listed under their tab, already open.
+
+An item with an `href` is a link. Add a `clickEvent` to navigate another way,
+e.g. with a client-side router. A same-origin `href` also highlights the item's
+tab, by the rules above.
+
 ### HTML (bundler)
 
 ```html
@@ -371,8 +399,10 @@ declare global {
 - size: 's' | 'm' | 'l' - Header height variant (long forms still accepted, deprecated)
 - drawer: boolean (default false) - Show the drawer button
 - drawerLinks: Array<{ label: string; href: string }>
-- tabs: Array<{ label: string; clickEvent?: () => void; href?: string }> -
-  `href` enables active-tab detection from the URL
+- tabs: Array<{ label: string; clickEvent?: () => void; href?: string;
+  items?: Array<...> }> -
+  `href` enables active-tab detection from the URL; `items` adds a submenu of
+  entries with the same `label`, `clickEvent` and `href`
 - activeTabIndex: number - Index of the active tab (0-based, `-1` for none)
 - selectedTab: number - Alias of `activeTabIndex`. The two are one piece of
   state: set either, before or after the element is connected, and the other
