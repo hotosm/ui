@@ -457,7 +457,7 @@ export class Header extends LitElement {
                                             ${item.items.map(
                                               (child) => html`
                                                 <li>
-                                                  ${this._renderItem(child, "drawer-subnav-item")}
+                                                  ${this._renderItem(child, index, "drawer-subnav-item")}
                                                 </li>
                                               `,
                                             )}
@@ -541,7 +541,7 @@ export class Header extends LitElement {
         >
           ${tab.items.map(
             (item) => html`
-              <li>${this._renderItem(item, "header--submenu-item")}</li>
+              <li>${this._renderItem(item, this._openSubmenu, "header--submenu-item")}</li>
             `,
           )}
         </ul>
@@ -549,8 +549,8 @@ export class Header extends LitElement {
     `;
   }
 
-  private _renderItem(item: SubmenuItem, className: string) {
-    const onClick = (e: MouseEvent) => this._handleItemClick(e, item);
+  private _renderItem(item: SubmenuItem, tabIndex: number, className: string) {
+    const onClick = (e: MouseEvent) => this._handleItemClick(e, item, tabIndex);
     return item.href
       ? html`
         <a class=${className} href=${item.href} @click=${onClick}>${item.label}</a>
@@ -670,10 +670,12 @@ export class Header extends LitElement {
     if (!inside) this._closeSubmenu();
   };
 
-  private async _handleItemClick(e: MouseEvent, item: SubmenuItem) {
+  private async _handleItemClick(e: MouseEvent, item: SubmenuItem, tabIndex: number) {
     // Leave "open in a new tab" and the like to the browser.
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
 
+    // An item stands for its tab, so highlight the tab as a click on it would.
+    this.selectTab(tabIndex);
     this._closeSubmenu();
     this._closeDrawer();
     if (!item.clickEvent) return;

@@ -1214,6 +1214,33 @@ describe("<hot-header>", () => {
     }, tabs);
   });
 
+  /** Without a link to the current page, so no tab starts out highlighted from the URL. */
+  const withUnlinkedSubmenu = (): Header["tabs"] => {
+    const tabs = withSubmenu();
+    delete tabs[1].items![0].href;
+    return tabs;
+  };
+
+  it("marks the parent tab active when one of its submenu items is chosen", async () => {
+    const tabs = withUnlinkedSubmenu();
+    const changes: number[] = [];
+
+    await onDesktop(async (el) => {
+      expect(el.activeTabIndex).toBe(0);
+      el.addEventListener("tab-change", (e) =>
+        changes.push((e as CustomEvent).detail.selectedIndex),
+      );
+      point(tabAt(el, 1), "pointerenter", "mouse");
+      await settle();
+      submenuItems(el)[1].click();
+      await settle();
+
+      expect(el.activeTabIndex).toBe(1);
+      expect(activeTabIndexes(el)).toEqual([1]);
+      expect(changes).toEqual([1]);
+    }, tabs);
+  });
+
   it("leaves a modified click on a submenu link to the browser", async () => {
     const tabs = withSubmenu();
     const own = vi.fn();
@@ -1279,6 +1306,18 @@ describe("<hot-header>", () => {
 
     expect(own).toHaveBeenCalledTimes(1);
     expect(drawer.open).toBe(false);
+  });
+
+  it("marks the parent tab active in the drawer when one of its submenu items is chosen", async () => {
+    const el = await mountWithTabs(withUnlinkedSubmenu());
+    expect(el.activeTabIndex).toBe(0);
+
+    (el.shadowRoot!.querySelectorAll(".drawer-subnav-item")[1] as HTMLElement).click();
+    await settle();
+
+    const active = el.shadowRoot!.querySelector(".drawer-nav-button--active");
+    expect(active?.textContent?.trim()).toBe("Projects");
+    expect(active?.getAttribute("aria-current")).toBe("page");
   });
 
   it("highlights the tab whose submenu links to the current URL", async () => {
