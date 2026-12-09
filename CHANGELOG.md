@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.0.0 (2026-12-09)
+
+### Feat
+
+- **header**: open submenus from navigation tabs
+- tweak to include opt out cookie, so choice is remembered
+
+### Fix
+
+- **header**: mark parent tab active when a submenu item is chosen
+- **tool-menu**: update OAM and fAIr links to new domains
+- **matomo**: respect global privacy control in browsers
+- **matomo**: don't read screen size, plugins or client hints from the device
+
+### Refactor
+
+- **tracking**: update hot-tracking and hot-consent components based on #197
+
 ## 3.0.0 (2026-09-21)
 
 ### Feat
